@@ -12,6 +12,28 @@ function agnos_init {
   # set success flag for current boot slot
   sudo abctl --set_success
 
+  # ALSA can finish enumerating after boot. Restore access only for card 0
+  # control and PCM devices, without holding up manager startup.
+  (
+    for _ in $(seq 1 120); do
+      if [ "$(cat /proc/asound/card0/state 2>/dev/null)" = "ONLINE" ]; then
+        ready=true
+        for node in /dev/snd/controlC0 /dev/snd/pcmC0D*c /dev/snd/pcmC0D*p; do
+          if [ ! -c "$node" ]; then
+            ready=false
+          elif [ ! -r "$node" ] || [ ! -w "$node" ]; then
+            sudo -n chgrp audio "$node" && sudo -n chmod 660 "$node" || ready=false
+          fi
+        done
+        if [ "$ready" = true ]; then
+          exit 0
+        fi
+      fi
+      sleep 0.5
+    done
+    echo "Audio device access unconfirmed after 60 seconds" >&2
+  ) &
+
   # Check if AGNOS update is required
   if [ "$(< /VERSION)" != "$AGNOS_VERSION" ]; then
     AGNOS_PY="$DIR/openpilot/common/hardware/comma/agnos.py"

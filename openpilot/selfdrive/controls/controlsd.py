@@ -20,6 +20,7 @@ from openpilot.selfdrive.controls.lib.latcontrol_curvature import LatControlCurv
 from openpilot.selfdrive.controls.lib.latcontrol_torque import LatControlTorque
 from openpilot.sunnypilot.selfdrive.controls.lib.latcontrol_torque_v0 import LatControlTorque as LatControlTorqueV0
 from openpilot.selfdrive.controls.lib.longcontrol import LongControl
+from openpilot.selfdrive.controls.lib.interceptor_guard import InterceptorGuard
 from openpilot.selfdrive.modeld.modeld import LAT_SMOOTH_SECONDS
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 
@@ -58,6 +59,8 @@ class Controls(ControlsExt):
     self.calibrated_pose: Pose | None = None
 
     self.LoC = LongControl(self.CP, self.CP_SP)
+    self.interceptor_guard = InterceptorGuard() if self.CP_SP.enableGasInterceptor and self.CP.brand == 'toyota' else None
+    self._guard_radar_frame = -1
     self.VM = VehicleModel(self.CP)
     self.LaC: LatControl
     if self.CP.steerControlType == car.CarParams.SteerControlType.angle:
@@ -137,6 +140,12 @@ class Controls(ControlsExt):
     # accel PID loop
     pid_accel_limits = self.CI.get_pid_accel_limits(self.CP, self.CP_SP, CS.vEgo, CS.vCruise * CV.KPH_TO_MS)
     actuators.accel = float(self.LoC.update(CC.longActive, CS, long_plan.aTarget, long_plan.shouldStop, pid_accel_limits))
+    if self.interceptor_guard is not None:
+      lead_one = self.sm['radarState'].leadOne
+      if self.sm.recv_frame['radarState'] != self._guard_radar_frame:
+        self._guard_radar_frame = self.sm.recv_frame['radarState']
+        self.interceptor_guard.update_lead(lead_one)
+      actuators.accel = float(self.interceptor_guard.update(CC.longActive, CS.vEgo, actuators.accel, lead_one))
 
     # Steering PID loop and lateral MPC
     # Reset desired curvature to current to avoid violating the limits on engage

@@ -40,7 +40,10 @@ class RadarInterface(RadarInterfaceBase):
     if not rcp.can_valid:
       ret.errors.canError = True
 
-    if rcp.vl['STATUS_MSG']['RADAR_STATUS'] != 1 or rcp.vl['STATUS_MSG']['RADAR_PRE_FAULT'] != 0:
+    # RADAR_PRE_FAULT is only advisory. On the Corolla TSS-P it rises on open highway with sparse returns while
+    # RADAR_STATUS stays healthy and CAN stays valid (see opendbc #3916, sunnypilot/opendbc #544), so it no longer
+    # raises the radar fault. A bad RADAR_STATUS or a missing CAN stream still does.
+    if rcp.vl['STATUS_MSG']['RADAR_STATUS'] != 1:
       ret.errors.radarUnavailableTemporary = True
 
     for ii in sorted(updated_messages):

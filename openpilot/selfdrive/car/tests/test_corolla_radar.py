@@ -1,4 +1,4 @@
-"""Corolla TSS-P can report a temporary pre-fault while its CAN stream is healthy."""
+"""Corolla TSS-P pre-fault is advisory; bad radar status and missing CAN still fault."""
 import unittest
 from types import SimpleNamespace
 
@@ -40,12 +40,13 @@ class TestCorollaRadar(unittest.TestCase):
     Car.state_publish(self.publisher, structs.CarState(canValid=True), custom.CarStateSP.new_message(), rd)
     return self.messages["radarTracks"]
 
-  def test_prefault_is_reported_without_transport_failure(self):
-    for i in range(728):
-      msg = self.frame(pre=3, count=1359 if i < 707 else 845)
+  def test_prefault_alone_does_not_fault(self):
+    for i in range(1826):
+      msg = self.frame(pre=3, count=1359 if i < 1800 else 845)
       self.assertTrue(msg.valid)
-      self.assertTrue(msg.radarTracks.errors.radarUnavailableTemporary)
+      self.assertFalse(msg.radarTracks.errors.radarUnavailableTemporary)
       self.assertFalse(msg.radarTracks.errors.canError)
+      self.assertEqual(len(msg.radarTracks.points), 1)
     recovered = self.frame()
     self.assertTrue(recovered.valid)
     self.assertFalse(recovered.radarTracks.errors.radarUnavailableTemporary)
